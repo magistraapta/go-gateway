@@ -1,26 +1,27 @@
 package main
 
 import (
-	"log/slog"
-	"net/http"
+	load_balancer "api-gateway/internal/load-balancer"
+	"api-gateway/internal/proxy"
+	"log"
 
-	"api-gateway/internal/server"
+	"github.com/gin-gonic/gin"
 )
 
 func main() {
-	mux := http.NewServeMux()
+	router := gin.Default()
+	servers := []string{"localhost:8081", "localhost:8082", "localhost:8083"}
+	balancer := load_balancer.NewLoadBalancer(servers)
+	p := proxy.NewProxy(balancer)
 
-	log := slog.Default()
+	router.NoRoute(gin.WrapH(p))
+	router.GET("/", func(ctx *gin.Context) {
+		ctx.JSON(200, gin.H{
+			"message": "Gateway is running",
+		})
+	})
 
-	s := &http.Server{
-		Addr:    ":8080",
-		Handler: mux,
-	}
-
-	mux.HandleFunc("GET /check", server.CheckHealth)
-
-	log.Info("Starting server on :8080")
-	if err := s.ListenAndServe(); err != nil {
-		log.Error("Failed to start server", slog.Any("error", err))
+	if err := router.Run(":8080"); err != nil {
+		log.Fatal(err)
 	}
 }
